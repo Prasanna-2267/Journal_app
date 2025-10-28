@@ -3,15 +3,23 @@ from flask_cors import CORS
 import requests
 import firebase_admin
 from firebase_admin import credentials, auth, firestore
+import os, json
 
 app = Flask(__name__)
 CORS(app)
 
 # ---------------------------
-# 1️⃣ Initialize Firebase
+# 1️⃣ Initialize Firebase (Safe for Render)
 # ---------------------------
-cred = credentials.Certificate("serviceAccountKey.json")
-firebase_admin.initialize_app(cred)
+service_key = os.getenv("SERVICE_ACCOUNT_KEY")
+
+if service_key:
+    # Convert the JSON string (from Render env variable) into a Python dict
+    cred_dict = json.loads(service_key)
+    cred = credentials.Certificate(cred_dict)
+    firebase_admin.initialize_app(cred)
+else:
+    raise Exception("❌ SERVICE_ACCOUNT_KEY not found in environment variables!")
 
 # Firestore client
 db = firestore.client()
@@ -20,7 +28,6 @@ journal_ref = db.collection("journal_entries")
 # ---------------------------
 # 2️⃣ Helper: Verify Firebase token
 # ---------------------------
-
 def verify_token(token):
     try:
         decoded_token = auth.verify_id_token(token)
@@ -37,10 +44,10 @@ def verify_token(token):
 def home():
     return jsonify({"message": "Welcome to the Daily Journal API"}), 200
 
+
 # ---------------------------
 # 4️⃣ Add Journal Entry
 # ---------------------------
-
 @app.route('/add_entry', methods=['POST'])
 def add_entry():
     data = request.get_json()
@@ -87,8 +94,8 @@ def get_entries():
     if not uid:
         return jsonify({"error": "Invalid or expired token"}), 401
 
-    entries = journal_ref.where("user_id", "==", uid)\
-                         .order_by("timestamp", direction=firestore.Query.DESCENDING)\
+    entries = journal_ref.where("user_id", "==", uid) \
+                         .order_by("timestamp", direction=firestore.Query.DESCENDING) \
                          .stream()
 
     result = []
@@ -98,6 +105,7 @@ def get_entries():
         result.append(doc)
 
     return jsonify({"entries": result}), 200
+
 
 # ---------------------------
 # 6️⃣ Daily Quote Endpoint
@@ -126,4 +134,4 @@ def daily_quote():
 # 7️⃣ Run Flask App
 # ---------------------------
 if __name__ == '__main__':
-    app.run(debug=True)
+    app.run(host="0.0.0.0", port=int(os.getenv("PORT", 5000)), debug=True)

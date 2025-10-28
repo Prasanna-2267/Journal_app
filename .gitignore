@@ -1,1 +1,4 @@
-"serviceAccountKey.json" 
+venv/
+myenv/
+.env
+serviceAccountKey.json
